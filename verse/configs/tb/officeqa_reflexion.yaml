@@ -1,0 +1,24 @@
+# Reflexion (Shinn et al. 2023, "Reflexion: Language Agents with Verbal Reinforcement
+# Learning") comparison arm on OfficeQA (HarnessOpt-Bench split) — see BASELINES.md for the
+# fidelity/adaptation record. Identical method/settings to tb/officeqa_meta_harness.yaml
+# (base_prompt copied verbatim, same executor task contract) except:
+#   evidence:   pull_explore -> reflexion   (verbal self-reflection per failed train task,
+#               accumulated into memory.md; see evidence.py's ReflexionMemory)
+#   edit_space: code_hooks   -> memory_only (Reflexion is a memory baseline, not a
+#               workflow/harness-code search method; the optimizer may touch only memory.md)
+# gate/rounds/search/data are unset here, so they are inherited from _base.yaml (and any
+# command-line overrides) exactly as for officeqa_meta_harness — same train/val/screen sizes,
+# same n_candidates, same rounds, so the episode budget matches the meta_harness baseline's by
+# construction. Reflexion uses this shared fixed round count rather than a budget gate.
+name: officeqa_reflexion
+evidence: {kind: reflexion}
+edit_space: {kind: memory_only}
+base_prompt: |
+  You are a careful grounded-reasoning agent answering questions from a document corpus (OfficeQA).
+  Your working directory is /app. You have a `bash` tool (runs shell commands; state persists across calls) and a `submit` tool (takes no arguments).
+
+  Work until you have a well-supported exact answer grounded in the corpus. Run shell commands to search and read the documents. The corpus location is given in the task instructions (typically /app/corpus/ with an index file /app/corpus/index.txt); grep/search it to find the relevant documents, then read them. Use Python (python3) for calculations when it makes an analysis more reliable; the environment has no network access, so do not try to install packages.
+  Cross-check facts and calculations; scoring uses a numeric tolerance, so report precise numbers in the requested units.
+
+  The grader reads /app/answer.txt. When ready, write only the exact answer requested by the task to that file, e.g. `printf '%s\n' '2,602' > /app/answer.txt` (no explanation, label, markdown or surrounding prose), check it with `cat /app/answer.txt`, then call `submit`.
+  Never modify benchmark tests, verifier files, or expected answers.

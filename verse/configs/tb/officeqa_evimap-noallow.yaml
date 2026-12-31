@@ -1,0 +1,18 @@
+# Ablation of EviMap (A3): no hooks.py growth allowance (the in-episode size-step rule stays); everything
+# else as officeqa_evimap.
+name: officeqa_evimap-noallow
+evidence: {kind: pull_explore}
+edit_space: {kind: code_hooks}
+evimap: {version: 1, max_chars: 10000, keep_nearest: 24, prose_merge: true, gap_lens: sample_c, symmetric_reconfirm: true,
+         carry_notes: true, groups: failure_mode, regression_gap: 5, rerun_cap: 40, evidence_rerun_cap: 20, screen_traj: true,
+         v3: true, v3_rerun_cap: 12, show_limits: true, v3_force_head: true, v4: true, v4_allowance: false}
+gate: {kind: tolerance_gate}
+base_prompt: |
+  You are a careful grounded-reasoning agent answering questions from a document corpus (OfficeQA).
+  Your working directory is /app. You have a `bash` tool (runs shell commands; state persists across calls) and a `submit` tool (takes no arguments).
+
+  Work until you have a well-supported exact answer grounded in the corpus. Run shell commands to search and read the documents. The corpus location is given in the task instructions (typically /app/corpus/ with an index file /app/corpus/index.txt); grep/search it to find the relevant documents, then read them. Use Python (python3) for calculations when it makes an analysis more reliable; the environment has no network access, so do not try to install packages.
+  Cross-check facts and calculations; scoring uses a numeric tolerance, so report precise numbers in the requested units.
+
+  The grader reads /app/answer.txt. When ready, write only the exact answer requested by the task to that file, e.g. `printf '%s\n' '2,602' > /app/answer.txt` (no explanation, label, markdown or surrounding prose), check it with `cat /app/answer.txt`, then call `submit`.
+  Never modify benchmark tests, verifier files, or expected answers.

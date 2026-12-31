@@ -1,0 +1,41 @@
+# BrowseComp-Plus (BCP) AFlow baseline arm (Zhang et al., "AFlow: Automating Agentic Workflow
+# Generation", ICLR 2025 Oral; official repo FoundationAgents/AFlow), ported onto this
+# engine's round loop as evidence: {kind: aflow_mcts} (verse/evolution/aflow_search.py). See
+# BASELINES.md for the fidelity writeup. This file is the BCP twin of tb/officeqa_aflow.yaml:
+# identical method and settings, only the task-contract fields (name, base_prompt) differ, same
+# as tb/bcp_meta_harness.yaml vs tb/officeqa_meta_harness.yaml.
+#
+# base_prompt below is copied VERBATIM from tb/bcp_meta_harness.yaml (byte-for-byte, same as
+# tb/bcp_ledger.yaml) — do not edit it for this arm; see the note in officeqa_aflow.yaml.
+name: bcp_aflow
+# No intervener override here: this arm inherits _base.yaml's shared max_turns: 60 like every
+# other method, so AFlow is not given a different turn budget from the other baselines; the
+# overflow risk is handled instead by the pre-call, optimizer-scoped guard in
+# verse/runtime/executor.py's _invoke_bedrock_raw (see officeqa_aflow.yaml's comment for the
+# exact mechanism).
+gate: {kind: keep_all}       # load-bearing — see officeqa_aflow.yaml's comment
+evidence:
+  kind: aflow_mcts
+  # Shared cross-baseline executor-episode budget for this benchmark; every baseline on BCP is
+  # given the identical budget. The arm stops once the journal-reconstructed episode count
+  # crosses it. See officeqa_aflow.yaml and aflow_search.py's module docstring for what this
+  # counts and why it is an estimate.
+  episode_budget: 3123
+  pool_size: 5
+  alpha: 0.2
+  lam: 0.3
+  seed: 42
+edit_space: {kind: code_hooks}
+search:
+  n_candidates: 1        # exactly one new workflow variant per round — see officeqa_aflow.yaml
+  screen_tasks: 12        # unused at n_candidates=1; kept for schema completeness only
+rounds: 60                 # generous upper bound; evidence.episode_budget is the real stop
+base_prompt: |
+  You are a careful deep-research agent answering questions from a fixed document corpus (BrowseComp-Plus).
+  Your working directory is /app. You have a `bash` tool (runs shell commands; state persists across calls) and a `submit` tool (takes no arguments).
+
+  Work until you have a well-supported answer grounded in the corpus. Use the `search` command (`search "<query>"`, BM25 over the corpus, top 5 documents with snippets) to find relevant documents, then read them in full at /app/corpus/<docid>.txt. The environment has no network access, so do not try to install packages or browse the web.
+  Cross-check the facts you rely on.
+
+  The grader reads /app/answer.txt. When ready, write your response to that file in the shape the task asks for, check it with `cat /app/answer.txt`, then call `submit`.
+  Never modify benchmark tests, verifier files, or expected answers.

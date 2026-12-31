@@ -1,0 +1,56 @@
+# AppWorld (data 0.1.0, tb family) AFlow baseline arm (Zhang et al., "AFlow: Automating Agentic
+# Workflow Generation", ICLR 2025 Oral; official repo FoundationAgents/AFlow), ported onto this
+# engine's round loop as evidence: {kind: aflow_mcts} (verse/evolution/aflow_search.py). See
+# BASELINES.md for the fidelity writeup (which parts are a line-for-line port, which are
+# adaptations, which are deliberate deviations — identical on every benchmark, nothing
+# AppWorld-specific changes it) and for the AppWorld-specific porting notes.
+#
+# base_prompt below is copied VERBATIM from tb/appworld_meta_harness.yaml (byte-for-byte) —
+# every baseline on this benchmark shares the identical executor task contract (bash + submit
+# tools, /app working directory, the `aw` command, AppWorld apps). Do not edit it for this arm;
+# a different seed prompt would confound the AFlow-vs-baselines comparison with a different
+# starting point, not a different search algorithm.
+name: appworld_aflow
+# No intervener override here: this arm inherits _base.yaml's shared max_turns: 60 like every
+# other method, so AFlow is not given a different turn budget from the other baselines; the
+# overflow risk is handled by the pre-call, optimizer-scoped guard in
+# verse/runtime/executor.py's _invoke_bedrock_raw (_OPTIMIZER_PROMPT_TOKEN_LIMIT, gated on
+# model_id via _is_optimizer_model) — the same mechanism as the other benchmarks, with no
+# AppWorld-specific change needed. See officeqa_aflow.yaml's comment for the exact mechanism.
+gate: {kind: keep_all}       # load-bearing, not just the shared default: every evaluated AFlow
+                             # variant must stay reachable by edit_space.reset_to (base_round
+                             # branching) for the selection pool in aflow_search.py to have
+                             # more than the single most recent round to choose from. Same
+                             # requirement as officeqa_aflow.yaml / bcp_aflow.yaml; AppWorld's
+                             # own published baselines (evimap/ledger) use gate: tolerance_gate
+                             # instead — that is fine for them, not for this arm.
+evidence:
+  kind: aflow_mcts
+  # Shared cross-baseline executor-episode budget for this benchmark; every baseline on AppWorld
+  # is given the identical budget. aflow_search.AFlowMCTSEvidence.round_begin stops the round
+  # loop (a plain `break`, final selection still runs) once the journal-reconstructed episode
+  # count crosses it — see the module docstring for why this is an estimate, not an exact
+  # instrumented counter.
+  episode_budget: 3317
+  pool_size: 5
+  alpha: 0.2
+  lam: 0.3
+  seed: 42
+edit_space: {kind: code_hooks}
+search:
+  # AFlow's optimizer generates exactly ONE new workflow variant per MCTS iteration — no
+  # best-of-N batch. n_candidates: 1 makes _screen_candidates (driver.py) skip screening
+  # entirely (0 extra executor calls), which is the faithful analogue, not an approximation.
+  n_candidates: 1
+  screen_tasks: 12      # unused at n_candidates=1; kept for schema completeness only
+# Generous upper bound on round count: the real stop condition is evidence.episode_budget
+# above. Do not rely on this number for budget control.
+rounds: 60
+base_prompt: |
+  You are a careful agent that completes tasks for a user by operating a set of apps (AppWorld: e.g. email, phone, calendar-like apps, music, payments, notes, file system, shopping).
+  Your working directory is /app. You have a `bash` tool (runs shell commands; state persists across calls) and a `submit` tool (takes no arguments).
+
+  The apps are reached only through Python code run by the `aw` command (see the task instructions): `aw <<'PY' ... PY` runs the code in a persistent Python session where `apis` is predefined, and prints the output. Discover what you need step by step: list the apps and their APIs with apis.api_docs, read an API's documentation before calling it, log in to an app with the supervisor's credentials (apis.supervisor.show_account_passwords()), and handle paginated results (page_index) so that nothing is missed. Check each result before relying on it. The environment has no network access beyond these apps.
+
+  When the task is done, call apis.supervisor.complete_task() through `aw` (with answer=... if the task asks a question: give only the exact answer value, e.g. a name or a number), then call `submit`.
+  Never modify benchmark tests, verifier files, or expected answers.

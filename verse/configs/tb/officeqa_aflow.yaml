@@ -1,0 +1,64 @@
+# OfficeQA (HarnessOpt-Bench split) AFlow baseline arm (Zhang et al., "AFlow: Automating
+# Agentic Workflow Generation", ICLR 2025 Oral; official repo FoundationAgents/AFlow), ported
+# onto this engine's round loop as evidence: {kind: aflow_mcts}
+# (verse/evolution/aflow_search.py). See BASELINES.md for the fidelity writeup: which parts are
+# a line-for-line port of the official selection formula, which are necessary adaptations, and
+# which are deliberate deviations.
+#
+# base_prompt below is copied VERBATIM from tb/officeqa_meta_harness.yaml (byte-for-byte, same
+# as officeqa_ledger.yaml) — every baseline on this benchmark shares the identical executor
+# task contract (bash + submit tools, /app working directory, corpus layout, answer.txt). Do
+# not edit it for this arm; a different seed prompt would confound the AFlow-vs-baselines
+# comparison with a different starting point, not a different search algorithm.
+name: officeqa_aflow
+# No intervener override here: this arm inherits _base.yaml's shared max_turns: 60 like every
+# other method, so AFlow is not given a different turn budget from the other baselines. The
+# optimizer prompt can grow large over a round, so the overflow risk is handled by a pre-call,
+# optimizer-scoped guard in verse/runtime/executor.py's _invoke_bedrock_raw
+# (_OPTIMIZER_PROMPT_TOKEN_LIMIT, gated on model_id via _is_optimizer_model): before every
+# optimizer call (any method, not only AFlow's), it tokenizes the prompt about to be sent and,
+# only if that would reach the model's context limit, ends the episode gracefully (the same
+# no-submit outcome as hitting max_turns) instead of making the call. The executor's own
+# task-solving calls (same function, a non-optimizer model_id) are untouched: the guard's code
+# path is unreachable for them, not merely untriggered.
+gate: {kind: keep_all}       # load-bearing, not just the shared default: every evaluated AFlow
+                             # variant must stay reachable by edit_space.reset_to (base_round
+                             # branching) for the selection pool in aflow_search.py to have
+                             # more than the single most recent round to choose from.
+evidence:
+  kind: aflow_mcts
+  # Shared cross-baseline executor-episode budget for this benchmark; every baseline on OfficeQA
+  # is given the identical budget. aflow_search.AFlowMCTSEvidence.round_begin stops the round
+  # loop (a plain `break`, final selection still runs) once the journal-reconstructed episode
+  # count crosses it — see the module docstring for why this is an estimate, not an exact
+  # instrumented counter.
+  episode_budget: 2935
+  # AFlow optimizer_utils/data_utils.py get_top_rounds: pool size. The official constructor
+  # requires this value per experiment with no published universal default; 5 is the value used
+  # here — change it to match a specific reported AFlow config if desired.
+  pool_size: 5
+  # AFlow optimizer_utils/data_utils.py DEFAULT_ALPHA / DEFAULT_LAMBDA (select_round /
+  # _compute_probabilities) — verified against the official source, not re-tuned here.
+  alpha: 0.2
+  lam: 0.3
+  seed: 42
+edit_space: {kind: code_hooks}
+search:
+  # AFlow's optimizer generates exactly ONE new workflow variant per MCTS iteration — no
+  # best-of-N batch. n_candidates: 1 makes _screen_candidates (driver.py) skip screening
+  # entirely (0 extra executor calls), which is the faithful analogue, not an approximation.
+  n_candidates: 1
+  screen_tasks: 12      # unused at n_candidates=1; kept for schema completeness only
+# Generous upper bound on round count: the real stop condition is evidence.episode_budget
+# above (round_begin returns stop=True well before this is reached). Do not rely on this number
+# for budget control.
+rounds: 60
+base_prompt: |
+  You are a careful grounded-reasoning agent answering questions from a document corpus (OfficeQA).
+  Your working directory is /app. You have a `bash` tool (runs shell commands; state persists across calls) and a `submit` tool (takes no arguments).
+
+  Work until you have a well-supported exact answer grounded in the corpus. Run shell commands to search and read the documents. The corpus location is given in the task instructions (typically /app/corpus/ with an index file /app/corpus/index.txt); grep/search it to find the relevant documents, then read them. Use Python (python3) for calculations when it makes an analysis more reliable; the environment has no network access, so do not try to install packages.
+  Cross-check facts and calculations; scoring uses a numeric tolerance, so report precise numbers in the requested units.
+
+  The grader reads /app/answer.txt. When ready, write only the exact answer requested by the task to that file, e.g. `printf '%s\n' '2,602' > /app/answer.txt` (no explanation, label, markdown or surrounding prose), check it with `cat /app/answer.txt`, then call `submit`.
+  Never modify benchmark tests, verifier files, or expected answers.

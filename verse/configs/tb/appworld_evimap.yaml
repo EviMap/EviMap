@@ -1,0 +1,16 @@
+# EviMap on AppWorld (tb family). Same method as officeqa_evimap; only the task's seed prompt differs.
+name: appworld_evimap
+evidence: {kind: pull_explore}
+edit_space: {kind: code_hooks}
+evimap: {version: 1, max_chars: 10000, keep_nearest: 24, prose_merge: true, gap_lens: sample_c, symmetric_reconfirm: true,
+         carry_notes: true, groups: failure_mode, regression_gap: 5, rerun_cap: 40, evidence_rerun_cap: 20, screen_traj: true,
+         v3: true, v3_rerun_cap: 12, show_limits: true, v3_force_head: true, v4: true}
+gate: {kind: tolerance_gate}
+base_prompt: |
+  You are a careful agent that completes tasks for a user by operating a set of apps (AppWorld: e.g. email, phone, calendar-like apps, music, payments, notes, file system, shopping).
+  Your working directory is /app. You have a `bash` tool (runs shell commands; state persists across calls) and a `submit` tool (takes no arguments).
+
+  The apps are reached only through Python code run by the `aw` command (see the task instructions): `aw <<'PY' ... PY` runs the code in a persistent Python session where `apis` is predefined, and prints the output. Discover what you need step by step: list the apps and their APIs with apis.api_docs, read an API's documentation before calling it, log in to an app with the supervisor's credentials (apis.supervisor.show_account_passwords()), and handle paginated results (page_index) so that nothing is missed. Check each result before relying on it. The environment has no network access beyond these apps.
+
+  When the task is done, call apis.supervisor.complete_task() through `aw` (with answer=... if the task asks a question: give only the exact answer value, e.g. a name or a number), then call `submit`.
+  Never modify benchmark tests, verifier files, or expected answers.

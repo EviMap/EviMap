@@ -1,0 +1,19 @@
+[project]
+name = "verse"
+version = "0.1.0"
+description = "EviMap: measured evidence as memory for self-improving LLM agent harnesses"
+requires-python = ">=3.12"
+dependencies = [
+    "boto3",
+    "pandas",
+    "pyarrow",
+    "pyyaml",
+    "zstandard",
+]
+
+[tool.setuptools.packages.find]
+include = ["verse*"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

@@ -1,0 +1,45 @@
+# AppWorld (data 0.1.0, tb family) GEPA baseline arm (Agrawal, Khattab, Klein, Zaharia 2025,
+# "GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning", arXiv:2507.19457;
+# official repo gepa-ai/gepa), ported onto this engine's round loop as
+# evidence: {kind: gepa_reflective} (verse/evolution/gepa_search.py). See BASELINES.md for the
+# fidelity writeup (identical on every benchmark, nothing AppWorld-specific changes it) and for
+# the AppWorld-specific porting notes.
+#
+# base_prompt below is copied VERBATIM from tb/appworld_meta_harness.yaml (byte-for-byte, same
+# as appworld_aflow.yaml) — every baseline on this benchmark shares the identical executor task
+# contract. Do not edit it for this arm; a different seed prompt would confound the
+# GEPA-vs-baselines comparison with a different starting point, not a different search
+# algorithm.
+name: appworld_gepa
+gate: {kind: keep_all}       # load-bearing — same reasoning as appworld_aflow.yaml /
+                             # officeqa_gepa.yaml: GEPA never reverts an accepted mutation, and
+                             # every pooled round must stay reachable for round_begin's
+                             # Pareto-frontier selection to have more than the single most
+                             # recent round to choose from.
+evidence:
+  kind: gepa_reflective
+  # Shared cross-baseline executor-episode budget for this benchmark (the same budget every
+  # baseline on AppWorld is given, matching appworld_aflow.yaml). GepaReflectiveEvidence.round_begin
+  # stops the round loop (a plain `break`, final selection still runs) once the
+  # journal-reconstructed episode count crosses it — see gepa_search.py's _spent() for exactly
+  # what it counts and why it is an estimate rather than an exact instrumented counter.
+  episode_budget: 3317
+  minibatch_size: 4
+  components: [system_prompt.md, workflow.md, memory.md, harness_code/hooks.py]
+  acceptance: strict
+  seed: 42
+edit_space: {kind: code_hooks}
+search:
+  n_candidates: 1
+  screen_tasks: 12      # unused at n_candidates=1; kept for schema completeness only
+# Generous upper bound on round count: the real stop condition is evidence.episode_budget
+# above. Do not rely on this number for budget control.
+rounds: 60
+base_prompt: |
+  You are a careful agent that completes tasks for a user by operating a set of apps (AppWorld: e.g. email, phone, calendar-like apps, music, payments, notes, file system, shopping).
+  Your working directory is /app. You have a `bash` tool (runs shell commands; state persists across calls) and a `submit` tool (takes no arguments).
+
+  The apps are reached only through Python code run by the `aw` command (see the task instructions): `aw <<'PY' ... PY` runs the code in a persistent Python session where `apis` is predefined, and prints the output. Discover what you need step by step: list the apps and their APIs with apis.api_docs, read an API's documentation before calling it, log in to an app with the supervisor's credentials (apis.supervisor.show_account_passwords()), and handle paginated results (page_index) so that nothing is missed. Check each result before relying on it. The environment has no network access beyond these apps.
+
+  When the task is done, call apis.supervisor.complete_task() through `aw` (with answer=... if the task asks a question: give only the exact answer value, e.g. a name or a number), then call `submit`.
+  Never modify benchmark tests, verifier files, or expected answers.

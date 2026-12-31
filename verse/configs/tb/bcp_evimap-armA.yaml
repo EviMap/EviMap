@@ -1,0 +1,25 @@
+# Memory-isolation comparison on BrowseComp-Plus, Arm A. The EviMap decision mechanics (stability-weighted
+# screening score, two-pass confirm/commit bar, growth allowance and size cap, tolerance_gate, reversion) are kept
+# identical to bcp_evimap; the only difference is what the proposer sees: Arm A shows the RRSI-style aggregate
+# edit ledger instead of v4's per-instance evidence map, so no per-instance, per-failure-mode or per-task-group
+# information reaches the proposer. evimap.show_section=false reuses the nomap mechanism (the map is still built
+# internally because v4 scoring needs it); ledger.replace_history suppresses the baseline diary fallback so the
+# proposer sees only the ledger block, mirroring Arm B (the unmodified bcp_evimap, which sees only the map).
+# That conditional is inert unless evimap.show_section=false and ledger.replace_history=true are set together.
+name: bcp_evimap-armA
+evidence: {kind: pull_explore}
+edit_space: {kind: code_hooks}
+evimap: {version: 1, max_chars: 10000, keep_nearest: 24, prose_merge: true, gap_lens: sample_c, symmetric_reconfirm: true,
+         carry_notes: true, groups: failure_mode, regression_gap: 5, rerun_cap: 40, evidence_rerun_cap: 20, screen_traj: true,
+         v3: true, v3_rerun_cap: 12, show_limits: true, v3_force_head: true, v4: true, show_section: false}
+gate: {kind: tolerance_gate}
+ledger: {enabled: true, max_entries: 40, replace_history: true}
+base_prompt: |
+  You are a careful deep-research agent answering questions from a fixed document corpus (BrowseComp-Plus).
+  Your working directory is /app. You have a `bash` tool (runs shell commands; state persists across calls) and a `submit` tool (takes no arguments).
+
+  Work until you have a well-supported answer grounded in the corpus. Use the `search` command (`search "<query>"`, BM25 over the corpus, top 5 documents with snippets) to find relevant documents, then read them in full at /app/corpus/<docid>.txt. The environment has no network access, so do not try to install packages or browse the web.
+  Cross-check the facts you rely on.
+
+  The grader reads /app/answer.txt. When ready, write your response to that file in the shape the task asks for, check it with `cat /app/answer.txt`, then call `submit`.
+  Never modify benchmark tests, verifier files, or expected answers.

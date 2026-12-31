@@ -1,0 +1,8 @@
+boto3
+pandas
+pyarrow
+pyyaml
+zstandard
+# Optional: only needed for SWE-rebench grading (verse/runtime/swe_judge.py);
+# not required for the OfficeQA / BrowseComp-Plus / AppWorld benchmarks.
+# swebench
